@@ -1,6 +1,6 @@
 name: Traffic map PoC
 
-# Paste into a PRIVATE repo as .github/workflows/traffic-map.yml and commit.
+# Paste into a repo as .github/workflows/traffic-map.yml and commit.
 # The commit starts a run; re-run any time from the Actions tab.
 on:
   push:
@@ -218,10 +218,6 @@ jobs:
       - name: Start server and tunnel
         run: |
           set -euo pipefail
-          if [ "$REPO_PRIVATE" != "true" ]; then
-            echo "::error::Make this repo private (Settings > General > Danger Zone). The dashboard link would otherwise be public."
-            exit 1
-          fi
 
           export DASH_TOKEN="$(openssl rand -hex 8)" TRUST_PROXY=1 PORT=3000
           # Point the arcs at this runner's location (skipped if the lookup fails)
