@@ -21,7 +21,6 @@ jobs:
     timeout-minutes: 40
     env:
       MINUTES: ${{ inputs.minutes || '15' }}
-      REPO_PRIVATE: ${{ github.event.repository.private }}
     steps:
       - name: Write the app
         run: |
