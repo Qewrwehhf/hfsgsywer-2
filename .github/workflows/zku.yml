@@ -33,6 +33,7 @@ jobs:
           const path = require("path");
           const crypto = require("crypto");
           const geoip = require("geoip-lite");
+          const topo = require("topojson-client");
 
           const PORT = process.env.PORT || 3000;
           const TOKEN = process.env.DASH_TOKEN || crypto.randomBytes(8).toString("hex");
@@ -43,6 +44,12 @@ jobs:
             ? { lat: +process.env.SERVER_LAT, lng: +process.env.SERVER_LNG }
             : null; // where your server lives; arcs are drawn to it
           const DASH = "/__dash";
+
+          // Offline world map (Natural Earth via world-atlas): no tiles, no API keys
+          const world = JSON.parse(fs.readFileSync(path.join(__dirname, "node_modules/world-atlas/countries-110m.json")));
+          const land = topo.feature(world, world.objects.countries);
+          land.features = land.features.filter((f) => f.properties.name !== "Antarctica");
+          const LAND = JSON.stringify(land);
 
           const recent = [];      // last 500 events
           let seq = 0;            // event counter, lets the dashboard ask for "everything after N"
@@ -60,6 +67,10 @@ jobs:
             if (url.searchParams.get("token") !== TOKEN) {
               res.writeHead(401, { "content-type": "text/plain" });
               return res.end("Dashboard token required: /__dash?token=...\n");
+            }
+            if (url.pathname === DASH + "/land") {
+              res.writeHead(200, { "content-type": "application/json", "cache-control": "max-age=3600" });
+              return res.end(LAND);
             }
             if (url.pathname === DASH + "/events") { // polled, because quick tunnels can't carry SSE
               const after = +url.searchParams.get("after") || 0;
@@ -145,9 +156,11 @@ jobs:
           <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
           <script>
           const token = new URLSearchParams(location.search).get("token") || "";
-          const map = L.map("map", { worldCopyJump: true, zoomControl: false }).setView([25, 10], 2);
-          L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
-            { maxZoom: 6, attribution: "© OpenStreetMap © CARTO" }).addTo(map);
+          const map = L.map("map", { worldCopyJump: true, zoomControl: false, minZoom: 1, maxZoom: 8 }).setView([25, 10], 2);
+          map.createPane("land").style.zIndex = 250; // keep the land under the dots and arcs
+          fetch("/__dash/land?token=" + encodeURIComponent(token)).then((r) => r.json()).then((g) =>
+            L.geoJSON(g, { pane: "land", interactive: false, style: { color: "#35516a", weight: 0.6, fillColor: "#1b3042", fillOpacity: 1 } }).addTo(map)
+          ).catch(() => {});
 
           let home = null, total = 0, perSec = 0;
           const countries = {};
@@ -208,7 +221,7 @@ jobs:
           </body>
           </html>
           DASH_HTML
-          npm install --prefix app --silent geoip-lite
+          npm install --prefix app --silent geoip-lite world-atlas topojson-client
 
       - name: Install cloudflared
         run: |
